@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Estúdio de Pintura Pro - Web</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #1a1a1a; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        #canvas-container { position: relative; width: 100vw; height: 100vh; display: flex; justify-content: center; align-items: center; }
+        canvas { background-color: #ffffff; box-shadow: 0 0 20px rgba(0,0,0,0.5); cursor: crosshair; }
+        .toolbar { background: #2a2a2a; color: white; display: flex; gap: 10px; padding: 10px; position: absolute; top: 10px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.3); z-index: 10; flex-wrap: wrap; justify-content: center; }
+        .tool-btn { background: #3a3a3a; border: none; color: white; padding: 8px 12px; border-radius: 4px; cursor: pointer; transition: background 0.2s; display: flex; align-items: center; gap: 6px; }
+        .tool-btn:hover, .tool-btn.active { background: #007acc; }
+        .auth-modal { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); display: flex; justify-content: center; align-items: center; z-index: 100; }
+        .auth-card { background: #2d2d2d; padding: 30px; border-radius: 12px; width: 350px; text-align: center; color: white; box-shadow: 0 10px 25px rgba(0,0,0,0.5); }
+        .auth-input { width: 100%; padding: 12px; margin: 10px 0; background: #3d3d3d; border: 1px solid #555; border-radius: 6px; color: white; box-sizing: border-box; }
+        .auth-btn { width: 100%; padding: 12px; margin: 10px 0; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; display: flex; justify-content: center; align-items: center; gap: 10px; }
+        .btn-email { background: #007acc; color: white; }
+        .btn-google { background: white; color: #333; }
+        .btn-apple { background: black; color: white; }
+        .brush-panel { position: absolute; left: 10px; top: 70px; background: #2a2a2a; color: white; padding: 15px; border-radius: 8px; width: 300px; max-height: 80vh; overflow-y: auto; display: none; z-index: 10; }
+        .texture-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
+        .texture-preview { width: 100%; height: 50px; background: #3a3a3a; border: 1px solid #555; border-radius: 4px; cursor: pointer; display: flex; flex-direction: column; justify-content: center; align-items: center; font-size: 11px; text-align: center; padding: 2px; }
+        .texture-preview:hover { border-color: #007acc; background: #4a4a4a; }
+    </style>
+</head>
+<body>
+
+    <!-- Tela de Autenticação -->
+    <div id="authModal" class="auth-modal">
+        <div class="auth-card">
+            <h2 class="text-2xl font-bold mb-6">Bem-vindo ao Estúdio</h2>
+            <input type="email" placeholder="E-mail" class="auth-input">
+            <input type="password" placeholder="Senha" class="auth-input">
+            <button class="auth-btn btn-email" onclick="closeAuth()">Entrar com E-mail</button>
+            <div class="my-4 text-gray-500">ou continue com</div>
+            <button class="auth-btn btn-google" onclick="closeAuth()"><i class="fa-brands fa-google"></i> Google</button>
+            <button class="auth-btn btn-apple" onclick="closeAuth()"><i class="fa-brands fa-apple"></i> Apple</button>
+        </div>
+    </div>
+
+    <!-- Barra de Ferramentas Principal -->
+    <div class="toolbar">
+        <button class="tool-btn active" onclick="setTool('brush')"><i class="fa-solid fa-paintbrush"></i> Pincel</button>
+        <button class="tool-btn" onclick="toggleBrushPanel()"><i class="fa-solid fa-shapes"></i> Pincéis e Texturas</button>
+        <button class="tool-btn" onclick="setTool('eraser')"><i class="fa-solid fa-eraser"></i> Borracha</button>
+        <button class="tool-btn" onclick="setTool('gradient')"><i class="fa-solid fa-bars-staggered"></i> Degradê</button>
+        <button class="tool-btn" onclick="setTool('shading')"><i class="fa-solid fa-cloud"></i> Sombreamento</button>
+        <div style="display:flex; align-items:center; gap:5px; background:#3a3a3a; padding:4px 8px; border-radius:4px;">
+            <i class="fa-solid fa-palette"></i>
+            <input type="color" id="colorPicker" value="#000000" class="w-8 h-8 rounded border-none cursor-pointer bg-transparent">
+        </div>
+        <div style="display:flex; align-items:center; gap:5px; background:#3a3a3a; padding:4px 8px; border-radius:4px;">
+            <i class="fa-solid fa-arrows-left-right-to-line"></i>
+            <input type="range" id="brushSize" min="1" max="100" value="5" class="w-24">
+        </div>
+    </div>
+
+    <!-- Painel de Seleção de Pincéis e Texturas -->
+    <div id="brushPanel" class="brush-panel">
+        <h3 class="font-bold border-b border-gray-700 pb-2 mb-2">Motor de Pincéis Avançado</h3>
+        <div class="text-sm text-gray-400 mb-2">Pincéis Artísticos</div>
+        <div class="texture-grid">
+            <div class="texture-preview" onclick="selectBrush('pencil')"><i class="fa-solid fa-pencil"></i><span>Lápis</span></div>
+            <div class="texture-preview" onclick="selectBrush('gpen')"><i class="fa-solid fa-pen-nib"></i><span>G-Pen</span></div>
+            <div class="texture-preview" onclick="selectBrush('watercolor')"><span style="font-size:16px">💧</span><span>Aquarela</span></div>
+            <div class="texture-preview" onclick="selectBrush('oil')"><span style="font-size:16px">🎨</span><span>Óleo</span></div>
+            <div class="texture-preview" onclick="selectBrush('airbrush')"><i class="fa-solid fa-spray-can"></i><span>Aerógrafo</span></div>
+            <div class="texture-preview" onclick="selectBrush('charcoal')"><span style="font-size:16px">🌑</span><span>Carvão</span></div>
+        </div>
+        <div class="text-sm text-gray-400 mt-4 mb-2 border-t border-gray-700 pt-2">Estampas de Infraestrutura (48 tipos)</div>
+        <div class="texture-grid" id="stampGrid">
+            <!-- Gerado via JS -->
+        </div>
+    </div>
+
+    <!-- Área de Desenho -->
+    <div id="canvas-container">
+        <canvas id="paintCanvas" width="1600" height="1000"></canvas>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('paintCanvas');
+        const ctx = canvas.getContext('2d');
+        let drawing = false;
+        let currentTool = 'brush';
+        let currentBrush = 'pencil';
+        let currentStampText = '';
+        let startX, startY;
+
+        // Inicialização
+        function init() {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            generateStamps();
+        }
+
+        function closeAuth() {
+            document.getElementById('authModal').style.display = 'none';
+        }
+
+        function toggleBrushPanel() {
+            const panel = document.getElementById('brushPanel');
+            panel.style.display = panel.style.display === 'block' ? 'none' : 'block';
+        }
+
+        function setTool(tool) {
+            currentTool = tool;
+            document.querySelectorAll('.tool-btn').forEach(btn => btn.classList.remove('active'));
+            event.currentTarget.classList.add('active');
+            if(tool !== 'brush') document.getElementById('brushPanel').style.display = 'none';
+            
+            if(tool === 'eraser') {
+                ctx.globalCompositeOperation = 'destination-out';
+            } else {
+                ctx.globalCompositeOperation = 'source-over';
+            }
+        }
+
+        function selectBrush(type) {
+            currentBrush = type;
+            currentTool = 'brush';
+            document.querySelectorAll('.tool-btn').forEach(btn => btn.classList.remove('active'));
+            document.querySelectorAll('.tool-btn')[0].classList.add('active');
+            toggleBrushPanel();
+        }
+
+        // Geração de 48 estampas de infraestrutura e elementos
+        function generateStamps() {
+            const stampGrid = document.getElementById('stampGrid');
+            const items = [
+                '🏢 Prédio', '🌳 Árvore', '🚗 Carro', '🛣️ Estrada', '🌉 Ponte', '🏠 Casa', 
+                '🏙️ Cidade', '🌲 Floresta', '🛑 Pare', '🚧 Obra', '🚦 Semáforo', '⚡ Poste',
+                '🛋️ Sofá', '🪑 Cadeira', '🚪 Porta', '🪟 Janela', '🪜 Escada', '💡 Lâmpada',
+                '🏔️ Montanha', '☁️ Nuvem', '☀️ Sol', '🌧️ Chuva', '🌊 Mar', '⛵ Barco',
+                '🚲 Bicicleta', '🛵 Moto', '🚆 Trem', '✈️ Avião', '🚁 Helicóptero', '🛸 OVNI',
+                '⛪ Igreja', '🏥 Hospital', '🏫 Escola', '🏭 Fábrica', '🏟️ Estádio', '🗼 Torre',
+                '⛺ Barraca', '🛝 Parquinho', '⛲ Fonte', '🗽 Estátua', '🛒 Mercado', '⛽ Posto',
+                '🌽 Plantação', '🚜 Trator', '⛺ Acampamento', '🎡 Roda Gigante', '🏖️ Praia', '🏕️ Camping'
+            ];
+            
+            items.forEach((item) => {
+                const div = document.createElement('div');
+                div.className = 'texture-preview';
+                div.innerHTML = `<span style="font-size:18px">${item.split(' ')[0]}</span><span style="font-size:9px">${item.split(' ')[1]}</span>`;
+                div.onclick = () => selectStamp(item);
+                stampGrid.appendChild(div);
+            });
+        }
+
+        function selectStamp(stampText) {
+            currentBrush = 'stamp';
+            currentStampText = stampText.split(' ')[1];
+            toggleBrushPanel();
+        }
+
+        // Lógica de Desenho e Eventos
+        canvas.addEventListener('mousedown', startDrawing);
+        canvas.addEventListener('mousemove', draw);
+        canvas.addEventListener('mouseup', stopDrawing);
+        
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            const touch = e.touches[0];
+            const mouseEvent = new MouseEvent('mousedown', { clientX: touch.clientX, clientY: touch.clientY });
+            canvas.dispatchEvent(mouseEvent);
+        });
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            const touch = e.touches[0];
+            const mouseEvent = new MouseEvent('mousemove', { clientX: touch.clientX, clientY: touch.clientY });
+            canvas.dispatchEvent(mouseEvent);
+        });
+        canvas.addEventListener('touchend', () => {
+            const mouseEvent = new MouseEvent('mouseup', {});
+            canvas.dispatchEvent(mouseEvent);
+        });
+
+        function getPos(e) {
+            const rect = canvas.getBoundingClientRect();
+            return {
+                x: (e.clientX - rect.left) * (canvas.width / rect.width),
+                y: (e.clientY - rect.top) * (canvas.height / rect.height)
+            };
+        }
+
+        function startDrawing(e) {
+            if(document.getElementById('authModal').style.display !== 'none') return;
+            drawing = true;
+            const pos = getPos(e);
+            startX = pos.x;
+            startY = pos.y;
+            
+            if (currentTool === 'stamp') {
+                applyStamp(pos.x, pos.y);
+                drawing = false;
+            } else if (currentTool !== 'gradient' && currentTool !== 'shading') {
+                ctx.beginPath();
+                ctx.moveTo(pos.x, pos.y);
+                applyBrushSettings();
+            }
+        }
+
+        function draw(e) {
+            if (!drawing) return;
+            const pos = getPos(e);
+
+            if (currentTool === 'brush') {
+                applyBrushPhysics(pos.x, pos.y);
+            } else if (currentTool === 'eraser') {
+                ctx.globalCompositeOperation = 'destination-out';
+                ctx.lineWidth = document.getElementById('brushSize').value * 4;
+                ctx.lineCap = 'round';
+                ctx.lineTo(pos.x, pos.y);
+                ctx.stroke();
+            }
+        }
+
+        function stopDrawing(e) {
+            if (!drawing) return;
+            drawing = false;
+            const pos = getPos(e);
+            
+            if (currentTool === 'gradient') {
+                applyGradient(startX, startY, pos.x, pos.y);
+            } else if (currentTool === 'shading') {
+                applyShading(pos.x, pos.y);
+            }
+            ctx.beginPath();
+        }
+
+        function applyBrushSettings() {
+            if(currentTool === 'eraser') return;
+            ctx.globalCompositeOperation = 'source-over';
+            const color = document.getElementById('colorPicker').value;
+            const size = document.getElementById('brushSize').value;
+            
+            ctx.strokeStyle = color;
+            ctx.fillStyle = color;
+            ctx.lineWidth = size;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.globalAlpha = 1.0;
+
+            if (currentBrush === 'pencil') {
+                ctx.lineWidth = size * 0.5;
+                ctx.globalAlpha = 0.8;
+            } else if (currentBrush === 'watercolor') {
+                ctx.globalAlpha = 0.2;
+            } else if (currentBrush === 'airbrush') {
+                ctx.globalAlpha = 0.05;
+            }
+        }
+
+        function applyBrushPhysics(x, y) {
+            if (currentBrush === 'charcoal') {
+                ctx.fillStyle = document.getElementById('colorPicker').value;
+                for(let i=0; i<20; i++) {
+                    let offsetX = (Math.random() - 0.5) * document.getElementById('brushSize').value;
+                    let offsetY = (Math.random() - 0.5) * document.getElementById('brushSize').value;
+                    ctx.fillRect(x + offsetX, y + offsetY, 2, 2);
+                }
+            } else if (currentBrush === 'oil') {
+                ctx.lineWidth = document.getElementById('brushSize').value * 1.5;
+                ctx.lineTo(x, y);
+                ctx.stroke();
+                ctx.globalAlpha = 0.4;
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = document.getElementById('brushSize').value * 0.5;
+                ctx.stroke();
+                applyBrushSettings();
+            } else {
+                ctx.lineTo(x, y);
+                ctx.stroke();
+            }
+        }
+
+        function applyStamp(x, y) {
+            ctx.save();
+            ctx.font = `${document.getElementById('brushSize').value * 5}px sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = document.getElementById('colorPicker').value;
+            ctx.fillText(currentStampText, x, y);
+            ctx.restore();
+        }
+
+        function applyGradient(x1, y1, x2, y2) {
+            const grad = ctx.createLinearGradient(x1, y1, x2, y2);
+            grad.addColorStop(0, document.getElementById('colorPicker').value);
+            grad.addColorStop(1, '#ffffff');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+
+        function applyShading(mx, my) {
+            const grad = ctx.createRadialGradient(mx, my, 10, mx, my, canvas.width / 2);
+            grad.addColorStop(0, 'rgba(0,0,0,0)');
+            grad.addColorStop(1, 'rgba(0,0,0,0.7)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+
+        init();
+    </script>
+</body>
+  </html>
+  
